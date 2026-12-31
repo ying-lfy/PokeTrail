@@ -186,7 +186,7 @@ inline void stepQA(){
  for(int id=0;id<=Ember;id++){
   float worst=0,slip=0,dx=0,delay=0,stepDown=0;
   int clips=0,shortest=20,smallest=10;
-  for(int hz:{60,120,240})for(int size:{40,62,112})for(int power:{0,56,100}){
+  for(int hz:{60,120,240})for(int size:{40,62,112})for(int power:{56,100}){
    Pet p;p.cfg.theme=id;p.cfg.size=size;p.cfg.power=power;
    p.reset({380,450});float dt=1.f/hz;
    for(int i=0;i<hz;i++)p.advance(p.tip+V{float(size)*6.75f*dt,0},dt);

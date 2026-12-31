@@ -47,8 +47,13 @@ struct Pursuit {
  // Stop, observe, then transfer weight around the front support. The
  // turn is interruptible; it never owns or filters the pointer itself.
  static constexpr float pause=.685f;
- // Ceiling for the parking arc, in body lengths per second.
- static constexpr float settleSpeed=7.f;
+ // Travel ceilings in logical pixels per second, deliberately independent of
+ // the body size: changing the companion's size must not change how fast it
+ // travels across the desktop. The top of the range is where the footing
+ // stops lagging a real pointer at all, so the whole slider stays readable.
+ static constexpr float slowest=120.f,fastest=30000.f;
+ // Ceiling for the parking arc, in the same absolute units.
+ static constexpr float settleSpeed=450.f;
  V origin,stance,landing;
  float settleHeight=0;
  float attention=0,parkTime=0,parkDuration=1,fromYaw=0,arc=0,stepAmount=0,plant=0;
@@ -67,7 +72,7 @@ struct Pursuit {
   // footing was still on its way to the pointer, stretching the arc in
   // proportion to the distance keeps one steady walking speed.
   parkDuration=max(.445f+.352f*stepAmount+(id==Bulb?.032f:0)*stepAmount+.045f*sat((abs(arc)-1.75f)/pi),
-                   distance/settleSpeed);
+                   (dest-guide).len()/settleSpeed);
  }
  // Integrate a cosine acceleration ramp into a constant walking speed.
  // Keeping this space curve separate from time lets both the stance foot
@@ -175,7 +180,9 @@ struct Pursuit {
    // and bound the total travel once they have all been applied, so a long
    // stroke is always walked at one speed instead of jumped.
    V guideBefore=guide;
-   const float top=mix(9.f,60.f,tightness)*size;
+   // Cubic-ish spacing: the lower half of the slider is all visibly slow and
+   // the upper half ramps towards the old unbounded response.
+   const float top=slowest*pow(fastest/slowest,pow(tightness,1.3f));
    // A soft reach constraint carries the contact point along a stroke.
    // Its direction is the actual ray to the pointer, even on a reversal.
    V pull=mouse-guide;

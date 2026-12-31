@@ -79,7 +79,9 @@ inline void pivotQA(){
   for(float r:{.405f,.515f,.68f})
    for(float duration:{.9f,1.64f,2.62f}){
     freehand.run(id,s,120,duration,sign,pi*.5f,r,true,true,56);
-    for(int power:{0,100})different.run(id,s,60,duration,sign,0,r,false,true,float(power));
+    // 0% is now a deliberately slow walk, so the sweep starts where the
+    // footing is still expected to keep up with a fast orbit.
+    for(int power:{50,100})different.run(id,s,60,duration,sign,0,r,false,true,float(power));
    }
  }
  standard.result("body diameter",true);freehand.result("freehand",false);different.result("scale",false);tight.result("torso",false);
