@@ -69,7 +69,7 @@ class App {
  bool tray=false,closing=false,tracked=false,dirty=false;
  bool hasFocus=false,presenting=false;
  UINT taskCreated=0;
- double tickAt=0,next=0,saveAt=0,rendered=0,lastInput=0,displayHz=120;
+ double tickAt=0,next=0,saveAt=0,rendered=0,lastInput=0,displayHz=120,trayClickAt=0;
  int errors=0;
  Handle timer=preciseTimer();
  Handle locks[std::size(editions)];
@@ -90,13 +90,22 @@ class App {
   ni.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP|NIF_SHOWTIP;ni.uCallbackMessage=trayMessage;
   ni.hIcon=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),IMAGE_ICON,
    GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);
-  wcscpy_s(ni.szTip,u.active?L"PokéTrail 2.0.1 · 桌面指针已启用":L"PokéTrail 2.0.1 · 点击打开伙伴面板");
+  wcscpy_s(ni.szTip,u.active?L"PokéTrail 2.0.1 · 桌面指针已启用 · 单击暂停":L"PokéTrail 2.0.1 · 桌面指针已暂停 · 单击启用");
   tray=!!Shell_NotifyIconW(NIM_ADD,&ni);
   if(tray){ni.uVersion=NOTIFYICON_VERSION_4;Shell_NotifyIconW(NIM_SETVERSION,&ni);}
  }
+ // A short, quiet status bubble for the tray click. The panel stays reachable
+ // from the right-click menu, so a flip never has to open a window.
+ void balloon(const wchar_t* text){
+  if(!tray)return;
+  wcscpy_s(ni.szInfoTitle,L"PokéTrail");
+  wcscpy_s(ni.szInfo,text);
+  ni.dwInfoFlags=NIIF_NOSOUND;
+  ni.uFlags|=NIF_INFO;Shell_NotifyIconW(NIM_MODIFY,&ni);ni.uFlags&=~NIF_INFO;
+ }
  void updateTray(){
   if(!tray)return;
-  wstring text=u.active?L"PokéTrail 2.0.1 · 桌面指针已启用":L"PokéTrail 2.0.1 · 桌面指针已暂停";
+  wstring text=u.active?L"PokéTrail 2.0.1 · 桌面指针已启用 · 单击暂停":L"PokéTrail 2.0.1 · 桌面指针已暂停 · 单击启用";
   if(u.hotkeyWorks)text+=L"  "+u.hotkey;
   wcscpy_s(ni.szTip,text.c_str());Shell_NotifyIconW(NIM_MODIFY,&ni);
  }
@@ -318,10 +327,17 @@ class App {
   case WM_KEYDOWN:useKeys(w);next=0;lastInput=seconds();return 0;
   case WM_HOTKEY:if(w==hotID)toggle();return 0;
   case WM_SYSCOMMAND:if((w&0xfff0)==SC_MINIMIZE){minimize();return 0;}break;
-  case trayMessage:
-   if(LOWORD(l)==WM_LBUTTONUP||LOWORD(l)==NIN_KEYSELECT)show();
-   if(LOWORD(l)==WM_CONTEXTMENU)popup();
+  case trayMessage:{
+   int code=LOWORD(l);
+   if(code==NIN_SELECT||code==NIN_KEYSELECT||code==WM_LBUTTONUP){
+    // A single physical click can arrive as more than one of these codes.
+    // Flip once per gesture, otherwise the two calls cancel each other out.
+    double now=seconds();
+    if(now-trayClickAt>.25){trayClickAt=now;toggle();}
+   }
+   if(code==WM_CONTEXTMENU)popup();
    return 0;
+  }
   case restoreMessage:show();return 0;
   case StateChanged:{
    bool before=u.active;u.active=w!=0;
@@ -341,6 +357,7 @@ class App {
    else if(u.active&&err==2)u.tell(L"已启用，部分滚动输入可能不可用",5);
    else if(u.active&&!before)u.tell(L"桌面已启用，可最小化到托盘",2.3f);
    else if(!u.active&&before)u.tell(L"已暂停，系统指针已还原");
+   if(u.active!=before)balloon(u.active?L"桌面指针已启用":L"桌面指针已暂停");
    updateTray();next=0;return 0;
   }
   case WM_QUERYENDSESSION:write();desktop.enable(false);return TRUE;
