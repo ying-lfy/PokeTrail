@@ -47,6 +47,8 @@ struct Pursuit {
  // Stop, observe, then transfer weight around the front support. The
  // turn is interruptible; it never owns or filters the pointer itself.
  static constexpr float pause=.685f;
+ // Ceiling for the parking arc, in body lengths per second.
+ static constexpr float settleSpeed=7.f;
  V origin,stance,landing;
  float settleHeight=0;
  float attention=0,parkTime=0,parkDuration=1,fromYaw=0,arc=0,stepAmount=0,plant=0;
@@ -61,7 +63,11 @@ struct Pursuit {
   float distance=(dest-guide).len()/size;
   stepAmount=sat(max(distance*1.18f,abs(arc)/2.25f));
   landing=(dest-mouse)/size;settleHeight=height.x;
-  parkDuration=.445f+.352f*stepAmount+(id==Bulb?.032f:0)*stepAmount+.045f*sat((abs(arc)-1.75f)/pi);
+  // The parking arc must never double as a cross-screen sprint. If the
+  // footing was still on its way to the pointer, stretching the arc in
+  // proportion to the distance keeps one steady walking speed.
+  parkDuration=max(.445f+.352f*stepAmount+(id==Bulb?.032f:0)*stepAmount+.045f*sat((abs(arc)-1.75f)/pi),
+                   distance/settleSpeed);
  }
  // Integrate a cosine acceleration ramp into a constant walking speed.
  // Keeping this space curve separate from time lets both the stance foot
@@ -152,7 +158,11 @@ struct Pursuit {
    attention=max(attention,smooth(.13f,.94f,focus));
    restSide.to(side.y>0?.485f+rise(id)+.086f:0.f,19.f,.96f,h);
    V destination=mouse+V{rest.x,restSide.x}*size;
-   if(!movingHome&&!drag&&stillAge>=pause&&attention>.014f)
+   // Park beside the pointer only once the footing has actually arrived.
+   // Beginning the arc from far away drags the body across the desktop
+   // in a fraction of a second, whatever the follow speed is set to.
+   bool arrived=(guide-mouse).len()<=size*1.02f;
+   if(!movingHome&&!drag&&arrived&&stillAge>=pause&&attention>.014f)
     stepAside(id,mouse,destination,size);
    if(movingHome){
     parkTime+=h;
@@ -161,6 +171,11 @@ struct Pursuit {
    float plantGoal=movingHome?stepAmount*smooth(.0f,.148f,progress())*(1-smooth(.895f,1.053f,parkTime/parkDuration)):0;
    plant=follow(plant,plantGoal,28.f,h);
    float observe=movingHome?0.f:attention;
+   // Every path below nudges the footing. Record where this sub-step began
+   // and bound the total travel once they have all been applied, so a long
+   // stroke is always walked at one speed instead of jumped.
+   V guideBefore=guide;
+   const float top=mix(9.f,60.f,tightness)*size;
    // A soft reach constraint carries the contact point along a stroke.
    // Its direction is the actual ray to the pointer, even on a reversal.
    V pull=mouse-guide;
@@ -188,16 +203,27 @@ struct Pursuit {
     float softness=1-exp(-h*(24+155*smooth(0,.248f,excess/size)));
     guide+=pull*((excess/gap)*softness);
    }
+   bool settled=false;
    if(movingHome){
     guide=mouse+plan(id,progress())*size;
     if(parkTime>parkDuration+.20f){movingHome=false;attention=0;}
    }else if(!drag){
+    settled=true;
     // Let momentum close the last few pixels, leaving the character on
     // its incoming side. Micro corrections settle through a weak spring.
     float close=smooth(.036f,.178f,stillAge)*observe*(1-smooth(.19f,.31f,stillAge));
     float margin=mix(.391f,.493f,vertical);
     if(norm>margin)guide+=pull*((norm-margin)/norm*(1-exp(-h*close*12.f)));
     guide+=(destination-guide)*(1-exp(-h*17.5f*softReturn*(1-observe)));
+   }
+   // One soft ceiling for the whole sub-step. Below it every easing above
+   // behaves exactly as authored; above it the footing saturates towards the
+   // cap set by the follow speed, so the body never gains speed just because
+   // the pointer left it far behind.
+   if(settled){
+    V moved=guide-guideBefore;
+    float travel=moved.len(),cap=top*h;
+    if(travel>0)guide=guideBefore+moved*(cap/sqrt(sq(cap)+sq(travel)));
    }
    lag=spring.sample(guide-last,h,tightness,size);
    feet=guide+lag;
