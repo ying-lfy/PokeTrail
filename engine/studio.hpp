@@ -3,7 +3,7 @@
 namespace trail {
 constexpr float W=720,H=634;
 enum Control{
- None,Backdrop,TitleBar,Stage,Minimize,Close,ThemeMode,
+ None,Backdrop,TitleBar,Stage,Minimize,ThemeMode,
  SizeBar,StrengthBar,ToggleOutline,ToggleEffects,ToggleKeep,ToggleNap,Apply,ShowDizzy,ToggleLogin,
  First=20,Last=First+5
 };
@@ -62,8 +62,7 @@ struct Studio{
   switch(id){
   case ShowDizzy:return rect(438,11,116,34);
   case ThemeMode:return rect(566,10,38,36);
-  case Minimize:return rect(616,9,38,37);
-  case Close:return rect(660,9,38,37);
+  case Minimize:return rect(660,9,38,37);
   case Stage:return rect(24,56,672,258);
   case SizeBar:return rect(24,469,316,31);
   case StrengthBar:return rect(380,469,316,31);
@@ -79,7 +78,7 @@ struct Studio{
  }
  int which(V p)const{
   if(!contains(box(Backdrop),p))return None;
-  for(int i:{Close,Minimize,ThemeMode,ShowDizzy,TitleBar,Stage,SizeBar,StrengthBar,ToggleOutline,ToggleEffects,ToggleKeep,ToggleNap,ToggleLogin,Apply})
+  for(int i:{Minimize,ThemeMode,ShowDizzy,TitleBar,Stage,SizeBar,StrengthBar,ToggleOutline,ToggleEffects,ToggleKeep,ToggleNap,ToggleLogin,Apply})
    if(contains(box(i),p))return i;
   for(int i=First;i<=Last;i++)if(contains(box(i),p))return i;
   return Backdrop;
@@ -160,7 +159,7 @@ struct Studio{
   if(id>=First&&id<=Last){select(id-First);return;}
   switch(id){
   case ShowDizzy:if(pressed!=Stage)demo(true);return;
-  case Minimize:case Close:if(ui)ui(id);return;
+  case Minimize:if(ui)ui(id);return;
   case ToggleLogin:if(onLogin)onLogin();return;
   case Apply:if(onSwitch)onSwitch();return;
   case ThemeMode:cfg.night=!cfg.night;break;
@@ -221,7 +220,7 @@ struct Studio{
   point({-999,-999});previous=false;
  }
  void keyboardStep(bool reverse){
-  const int list[]={First,First+1,First+2,First+3,First+4,Last,SizeBar,StrengthBar,ToggleOutline,ToggleEffects,ToggleNap,ToggleKeep,ToggleLogin,Apply,ShowDizzy,ThemeMode,Minimize,Close};
+  const int list[]={First,First+1,First+2,First+3,First+4,Last,SizeBar,StrengthBar,ToggleOutline,ToggleEffects,ToggleNap,ToggleKeep,ToggleLogin,Apply,ShowDizzy,ThemeMode,Minimize};
   int n=int(std::size(list)),idx=0;
   if(keyboard){
    for(int i=0;i<n;++i)if(list[i]==focus)idx=i;
@@ -287,10 +286,10 @@ struct Studio{
    g.poly({a+V{-3.7f,-5.15f},a+V{4.6f,0},a+V{-3.7f,5.15f}},c.deep,1);
    g.text(playing?L"再看一次":L"转晕彩蛋",{b.x+8.f,b.y-.6f},13.4f,c.deep,1,Paint::Title,.5f);
   }
-  for(auto k:{ThemeMode,Minimize,Close}){
+  for(auto k:{ThemeMode,Minimize}){
    V p=middle(box(k));
-   if(hover==k)g.fill(around(p,17,16),k==Close?0xe64d40:c.track,1,9);
-   C ink=(k==Close&&hover==k)?0xffffff:c.ink;
+   if(hover==k)g.fill(around(p,17,16),c.track,1,9);
+   C ink=c.ink;
    if(k==ThemeMode){
     if(cfg.night){
      g.circle(p,4.3f,ink,1,1.5f);
@@ -303,11 +302,8 @@ struct Studio{
     }
    }
    if(k==Minimize)g.line(p-V{5.5f,0},p+V{5.5f,0},ink,1,1.58f,true);
-   if(k==Close)for(float d:{-1.f,1.f}){
-    V v{4.72f,d*4.72f};g.line(p-v,p+v,ink,1,1.56f,true);
-   }
   }
-  g.line({609.5f,19},{609.5f,37},c.outline);
+  g.line({633.5f,19},{633.5f,37},c.outline);
  }
  void field(Paint& g,R area,const Palette& c){
   D2D1_GRADIENT_STOP stops[]={{0.f,ColorF(blend(c.paper,cfg.night?0x221f27:White,cfg.night?.22f:.39f))},{1.f,ColorF(c.paper)}};

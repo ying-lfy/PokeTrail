@@ -361,7 +361,7 @@ public:
   library.load();localDots.prepare();u.cfg=config.load();
   u.pet.dblTime=clamp(GetDoubleClickTime()*.001f,.2f,.81f);
   u.onSwitch=[this](){toggle(true);};u.onChange=[this](){save();};
-  u.ui=[&](int id){if(id==Minimize)minimize();else PostMessageW(wnd,WM_CLOSE,0,0);};
+  u.ui=[&](int){minimize();};
   WNDCLASSEXW wc{sizeof(wc)};
   wc.lpfnWndProc=windowProc;wc.style=CS_DBLCLKS|CS_DROPSHADOW;
   wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(101));wc.hInstance=instance;wc.lpszClassName=appClass;
