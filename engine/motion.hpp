@@ -66,16 +66,26 @@ struct Pet{
  float bounceAge=5,lastReverse=5,travel=0,reversed=0,stopTime=1;
  float clickAge=5,hoverAge=9,currentSize=DefaultSize;
  V lastDirection{1,0};int id=-1;bool initial=false;
+ // A roster swap can inherit the tail of a fall: the next companion starts
+ // from the same fallen pose and plays the rise instead of appearing upright.
+ float handoverAge=-1,handoverSide=1;
  Gesture anim;Animation rig;View view;Body body;std::deque<Mark> sparks;
  void begin(Act a,float duration,float sign=1,float fade=.07f){
   rig.cut(fade);anim={a,0,duration,sign};
  }
  void rebase(V p,bool button=false){
   auto rect=screen;auto settings=cfg;float dbl=dblTime;
+  float carryAge=handoverAge,carrySide=handoverSide;
   Body memory=move(body);*this=Pet{};body=move(memory);
   screen=rect;cfg=settings;dblTime=dbl;
   id=cfg.theme;currentSize=float(cfg.size);
   initial=true;tip=previousDown=pressedAt=p;down=button;
+  if(carryAge>=0){
+   // Resume mid-fall: hold and down are recomputed from age by compose(0),
+   // so the very first drawn frame is already the fallen pose.
+   dizzy.age=carryAge;dizzy.exit=0;dizzy.side=carrySide;
+   dizzy.spot=dizzy.center=dizzy.guide=p;
+  }
   constexpr float stepOff[]={.235f,.805f,.88f,.813f,.18f,.07f};
   gait=stepOff[id];beat.x=id==Mew?.6f:.36f;
   aim.x=side.x=p.x>screen.right-currentSize*1.05f?-1.f:1.f;

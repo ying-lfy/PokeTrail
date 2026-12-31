@@ -157,6 +157,10 @@ struct Dizzy {
  bool hasContact=false;
  bool interrupted=false;
  static constexpr float duration=2.08f;
+ // The fallen pose is held until the rise begins here: down is at its peak
+ // for age .486..1.53 and up starts climbing at 1.53. A roster swap on this
+ // beat lands between the two actions, so neither one is cut in half.
+ static constexpr float handover=1.53f;
  bool active()const{return age<duration&&exit<1.f;}
  void interrupt(){turns.clear();if(active())interrupted=true;}
  void advance(const Pursuit& p,V dot,V diff,float size,float dt,bool busy){

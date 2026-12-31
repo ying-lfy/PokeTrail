@@ -2,6 +2,9 @@
 #include "pointer.hpp"
 namespace trail {
 constexpr UINT StateChanged=WM_APP+12;
+// Posted by the desktop thread when a tumble has fully finished, so the panel
+// can rotate the roster without polling the simulation.
+constexpr UINT DizzyDone=WM_APP+32;
 constexpr const wchar_t* dragClass=L"PokeTrail.V1.Overlay";
 inline double monitorHz(HMONITOR monitor){
  MONITORINFOEXW mi{};mi.cbSize=sizeof mi;
@@ -128,13 +131,14 @@ class Desktop {
   float scale=1,rate=120;
   double last=seconds(),due=0,raise=0,beat=0,lastSeen=-1;
   HCURSOR lastShape=nullptr;
-  bool sleepMode=false;
+  bool sleepMode=false,wasDizzy=false,fired=false;
+  int dizzyId=-1;
   auto report=[&](bool active,bool keep=false,int error=0){
    notify(active,keep,lease.restoreError()?5:error);
   };
   auto stop=[&](){
    input.clear();hide();if(registered)raw(false);lease.release();enabled=false;
-   suspend=true;report(false);
+   suspend=true;wasDizzy=false;dizzyId=-1;fired=false;report(false);
   };
   auto keys=[&](int i){return (GetAsyncKeyState(i)&0x8000)!=0;};
   auto setKeeps=[&](){
@@ -240,6 +244,32 @@ class Desktop {
    }
    float elapsed=float(now-last);last=now;
    m.advance(p,elapsed,link,precise,busy,text,edge);
+   // A tumble that ends on its own rotates the roster. A pickup that reset the
+   // pose also clears the flag but changes m.id, which is filtered out here.
+   // Swap once per fall. The incoming companion inherits an age that is
+   // already past the handover beat, so re-arm only when a fresh tumble
+   // starts the age climbing from below it.
+   bool dizzyNow=m.dizzy.active();
+   if(m.dizzy.age<Dizzy::handover)fired=false;
+   bool tumbled=wasDizzy&&!fired&&(m.dizzy.age>=Dizzy::handover||!dizzyNow);
+   if(tumbled&&dizzyId==m.id&&owner){
+    fired=true;
+    int next=(m.id+1)%Count;
+    bool advance=false;
+    {
+     std::lock_guard<std::mutex> lock(mutex);
+     advance=desired.autoSwitch;
+     if(advance)desired.theme=next;
+    }
+    if(advance){
+     // Hand the fall over so the next companion plays the rise from it.
+     m.handoverAge=m.dizzy.age;
+     m.handoverSide=m.dizzy.side;
+     m.cfg.theme=next;
+    }
+    PostMessageW(owner,DizzyDone,WPARAM(next),0);
+   }
+   wasDizzy=dizzyNow;dizzyId=m.id;
    if(!kept&&!lease.shape(m.letter.frame(),edge)){
     lease.release();kept=true;m.cfg.keep=true;report(true,true,4);
    }

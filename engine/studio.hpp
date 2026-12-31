@@ -52,6 +52,10 @@ struct Studio{
  int heroId=-1;
  float lastScale=0;
  bool previous=false;
+ bool wasDizzy=false;
+ int dizzyId=-1;
+ // One swap per fall; re-armed only when a new tumble starts below the beat.
+ bool fired=false;
  std::array<Body,Count> thumbs;
  std::array<float,Count> pop{};
  std::array<float,5> switches{};
@@ -229,6 +233,20 @@ struct Studio{
   focus=list[idx];keyboard=true;
  }
  void tick(float dt){
+  // Rotate the roster between the tumble and the rise of a preview fall.
+  bool dizzyNow=pet.dizzy.active();
+  if(pet.dizzy.age<Dizzy::handover)fired=false;
+  bool tumbled=wasDizzy&&!fired&&(pet.dizzy.age>=Dizzy::handover||!dizzyNow);
+  if(tumbled){
+   fired=true;
+   if(!playing&&dizzyId==cfg.theme&&cfg.autoSwitch){
+    // The incoming companion plays the rise from the same fallen pose.
+    pet.handoverAge=pet.dizzy.age;
+    pet.handoverSide=pet.dizzy.side;
+    select((cfg.theme+1)%Count);
+   }
+  }
+  wasDizzy=dizzyNow;dizzyId=cfg.theme;
   time+=dt;heroTime+=dt;selectAge+=dt;toastAge-=dt;bounce=max(0.f,bounce-dt);
   bool start=heroId<0;heroId=cfg.theme;
   int cur=cfg.theme;

@@ -25,6 +25,10 @@ struct PreferencesFile {
        &size,&speed,&theme,&outline,&effects,&nap,&keep,&night)==8){
    cfg.size=clamp(size,Smallest,Biggest);cfg.power=clamp(speed,0,100);cfg.theme=clamp(theme,0,Count-1);
    cfg.outline=outline!=0;cfg.keep=keep!=0;cfg.effects=effects!=0;cfg.nap=nap!=0;cfg.night=night!=0;
+   // Optional tail added after 2.0.1 shipped. An older settings.ini simply
+   // stops after night= and keeps the documented default.
+   int autoSwitch=0;
+   if(fscanf(f,"\nauto=%d",&autoSwitch)==1)cfg.autoSwitch=autoSwitch!=0;
   }
   fclose(f);return cfg;
  }
@@ -33,8 +37,8 @@ struct PreferencesFile {
   CreateDirectoryW(dir.c_str(),nullptr);
   auto temp=dir+L"\\settings.tmp",file=dir+L"\\settings.ini";
   auto f=_wfopen(temp.c_str(),L"wb");if(!f)return false;
-  auto n=fprintf(f,"PokeTrail 1\nsize=%d\nspeed=%d\nspecies=%d\noutline=%d\neffects=%d\nnap=%d\nkeep=%d\nnight=%d\n",
-   s.size,s.power,s.theme,int(s.outline),int(s.effects),int(s.nap),int(s.keep),int(s.night));
+  auto n=fprintf(f,"PokeTrail 1\nsize=%d\nspeed=%d\nspecies=%d\noutline=%d\neffects=%d\nnap=%d\nkeep=%d\nnight=%d\nauto=%d\n",
+   s.size,s.power,s.theme,int(s.outline),int(s.effects),int(s.nap),int(s.keep),int(s.night),int(s.autoSwitch));
   return !fclose(f)&&n>0&&MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
  }
 };
@@ -118,6 +122,7 @@ class App {
   for(int i=0;i<Count;++i)AppendMenuW(pets,MF_STRING|(i==u.cfg.theme?MF_CHECKED:0),20+i,themes[i].cn);
   AppendMenuW(menu,MF_POPUP,UINT_PTR(pets),L"切换伙伴");
   AppendMenuW(menu,MF_STRING|(u.cfg.keep?MF_CHECKED:0),3,L"保留系统指针");
+  AppendMenuW(menu,MF_STRING|(u.cfg.autoSwitch?MF_CHECKED:0),6,L"转晕后自动换伙伴");
   u.login=login.enabled();
   AppendMenuW(menu,MF_STRING|(u.login?MF_CHECKED:0),5,L"登录时自动启用");
   AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,4,L"退出并还原指针");
@@ -126,6 +131,7 @@ class App {
   int code=TrackPopupMenu(menu,TPM_RIGHTBUTTON|TPM_RETURNCMD|TPM_NONOTIFY|TPM_BOTTOMALIGN,p.x,p.y,0,wnd,nullptr);
   DestroyMenu(menu);PostMessageW(wnd,WM_NULL,0,0);
   if(code==5)setLogin();if(code==1)show();if(code==2)toggle();if(code==3)u.act(ToggleKeep);if(code>=20&&code<26)u.select(code-20);if(code==4)PostMessageW(wnd,WM_CLOSE,0,0);
+  if(code==6){u.cfg.autoSwitch=!u.cfg.autoSwitch;u.change();}
  }
  void show(){
   if(IsIconic(wnd))ShowWindow(wnd,SW_RESTORE);
@@ -338,6 +344,14 @@ class App {
    if(code==WM_CONTEXTMENU)popup();
    return 0;
   }
+  case DizzyDone:
+   // The desktop thread already switched its own roster and passes the new
+   // index; mirror it here so the saved preferences and the panel agree.
+   if(u.cfg.autoSwitch&&int(w)!=u.cfg.theme){
+    u.cfg.theme=int(w);
+    u.change();
+   }
+   return 0;
   case restoreMessage:show();return 0;
   case StateChanged:{
    bool before=u.active;u.active=w!=0;
@@ -395,7 +409,12 @@ public:
    toggle();
    if(!desktop.requested())show();
    else if(!tray)ShowWindow(wnd,SW_SHOWMINNOACTIVE);
-  }else show();
+  }else{
+   show();
+   // Apply the pointer as soon as the app opens, so a previous session's
+   // choice does not have to be re-enabled by hand every time.
+   toggle();
+  }
   tickAt=seconds();lastInput=tickAt;
   MSG m;
   while(true){
